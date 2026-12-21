@@ -1,0 +1,653 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in,headheight=14pt,headsep=17pt,footskip=27pt]{geometry}
+\usepackage{amsmath,amssymb,amsthm,graphicx,booktabs,xcolor}
+\usepackage{hyperref}
+\definecolor{ink}{HTML}{124C68}
+\hypersetup{pdfauthor={Ronak Patel (Avon Labs)}, pdftitle={How Far Should Credit Travel? Exact Gradient Risk at Swarm Initialization},colorlinks=true,linkcolor=ink,citecolor=ink,urlcolor=ink}
+\newcommand{\E}{\mathbb E}
+\newcommand{\R}{\mathbb R}
+\newcommand{\V}{\operatorname{Var}}
+\newcommand{\sn}{\operatorname{SNR}_{2}}
+\newcommand{\ball}{\mathcal B}
+\newcommand{\pr}{\mathbb P}
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{prop}[theorem]{Proposition}
+\renewcommand{\thepage}{\arabic{page}}
+\setlength\parindent{1.25em}
+\setlength\emergencystretch{2em}
+\raggedbottom
+\title{\vspace{-3em}\color{ink}\bfseries How Far Should Credit Travel?\\[3pt]
+\large Exact Gradient Risk at Swarm Initialization}
+\author{Ronak Patel\\[2pt]\normalsize Avon Labs\\\normalsize\href{mailto:ronak@avonlabs.com}{\texttt{ronak@avonlabs.com}}}
+\date{}
+\begin{document}
+\maketitle
+\vspace{-2.1em}
+\begin{abstract}
+A first policy update has to distinguish one agent's effect from fluctuations
+in the rest of the swarm. We study this decision at independent, uniform
+initialization. In an interacting ring the squared signal-to-noise ratio of a
+global score estimate is exactly $1/[N(1+\lambda^2+\sigma^2)-1]$.
+In a separate Gaussian game, any rule observing only team returns and
+actions needs $\lceil N\sigma^2[\Phi^{-1}(1-\delta)]^2/A^2\rceil$ episodes
+to select the correct direction with worst-case error at most $\delta$.
+With spatially resolved rewards, we derive a closed-form optimal radius for
+a finite tree, including its incomplete boundary. On arbitrary graphs a
+hard cutoff, allowing abstention, is within $2/\Phi(-1)$ of minimax squared
+risk over a spatial tail class. On rings of 4 to 64 agents the calculated
+radius minimized empirical initial error in all 25 tested settings.
+A smaller initial error did not guarantee faster learning. We distinguish
+what can be achieved with observed rewards, paired simulator evaluations,
+and learned or exact action values.
+\end{abstract}
+
+\section{The first update}
+Consider a controller that perturbs one actuator in a network. Its effect
+appears in several downstream measurements. Including another measurement
+can recover some of the effect, but also adds variation from other actuators.
+Which measurements should enter the first update when no critic has been
+trained?
+
+We separate three questions. The first is how noisy the usual score
+estimator is. The second is how much information the feedback channel
+contains, even for an optimal decision rule. The third is whether the
+resulting choice helps over successive updates. We give exact answers to
+the first two in specified games and measure the third. An episode means
+one joint rollout, regardless of the number of agents. All gradient claims
+concern one independently parameterized coordinate.
+
+The distinction yields a concrete example. With 64 agents and 16 episodes,
+retaining three local measurements gives mean squared error $0.297$ in our
+ring, versus $5.428$ using the whole network. The former also reduces the
+mean update to $57.75\%$ of its full value. This change in scale matters
+when the learning rate is held fixed.
+\newpage
+
+\section{A network game and an exact risk identity}
+Let $G=(V,E)$ be a connected, undirected graph of $N$ agents, with maximum
+degree $\Delta$, distance $d$ and balls $\ball_r(i)=\{j:d(i,j)\le r\}$.
+At steps $t=0,\ldots,H-1$, agents observe local states, act simultaneously,
+then transition using states and actions within one hop and fresh exogenous
+randomness. A clock may be part of the state. The node return $Y_j$ sums
+its square-integrable rewards. We maximize $J=\E\sum_jY_j$. Each active
+binary decision uses a separate agent parameter, possibly shared over time,
+\[
+ \pi_i(x\mid s)=e^{\theta_i x}/(2\cosh\theta_i),\qquad x\in\{-1,1\}.
+\]
+The experiments use one active decision followed by message passing.
+The next identity also covers repeated decisions at fixed times. At
+$\theta=0$ all active actions are independent fair signs. Write $I_i$ for
+the indices of agent $i$'s decisions, $S_i=\sum_{u\in I_i}X_u$ and
+$F_r=\sum_{j\in\ball_r(i)}Y_j$. Use $F$ for the team return. Differentiating
+the finite sum over action sequences gives
+$g_i=\partial_i J(0)=\E S_i F$, since each log derivative is $X_u$ and
+the conditional simulator given a fixed action sequence is parameter free.
+
+For decay we will use an aggregate assumption. With $a_j=\E S_iY_j$,
+assume $\sum_{d(i,j)>r}|a_j|\le A\rho^{r+1}$ for $0\le r<R$,
+$0<\rho<1$, where $R$ is the largest relevant distance. It controls the
+omitted gradient. A per-node bound $C\rho^d$ alone gives the upper bound
+$C\sum_{d>r}n_d\rho^d$, where $n_d$ counts nodes in shell $d$.
+
+\begin{lemma}[Exact score risk]\label{lem:score}
+Condition on all simulator randomness $U$. Define
+$c_T(U)=\E_X[F_r\prod_{u\in T}X_u\mid U]$ for each subset of action indices,
+and $b_T=\sum_{u\in I_i}c_{T\triangle\{u\}}$. The mean of $B$ independent
+copies of $S_iF_r$ has mean squared error for $g_i$ equal to
+\[
+ \left(\sum_{j\notin\ball_r(i)}a_j\right)^2+
+ \frac{1}{B}\left(\V_U b_\emptyset+\sum_{T\ne\emptyset}\E_U b_T^2\right).
+\]
+\end{lemma}
+\begin{proof}
+Products of distinct subsets are orthonormal under fair signs because any
+unpaired sign has mean zero. Their number equals the number of action
+sequences, so they form a basis. Multiplication by $X_u$ toggles membership
+of $u$, giving coefficients $b_T$ for $S_iF_r$. Squaring and averaging kills
+all cross terms. Subtracting $(\E b_\emptyset)^2$ gives the asserted
+variance. Independence divides it by $B$ and linearity gives the bias.
+\end{proof}
+\newpage
+
+\section{Global credit and the cost of choosing a direction}
+For a single active decision per agent write $X=X_i$. Since $X^2=1$,
+the one-episode variance is $v=\E F^2-g_i^2$. Define squared SNR as
+$\sn=g_i^2/v$ for $v>0$. The ratio using standard deviation instead of
+variance and absolute mean instead of squared mean is $\sqrt{\sn}$.
+Multiplying the entire objective by $1/N$ leaves either ratio unchanged.
+
+\begin{theorem}[Global score collapse]\label{th:global}
+Let $F=\sum_j a'_j X_j+\sum_{e=\{j,k\}\in E}\ell_e X_jX_k+Z$, with
+centered independent noise of variance $\tau^2$. Then
+\[
+ g_i=a'_i,\qquad v=\sum_{j\ne i}(a'_j)^2+\sum_e\ell_e^2+\tau^2.
+\]
+For unit-magnitude main effects on a cycle with uniform edge coefficient
+magnitude $\lambda$ and $\tau^2=N\sigma^2$ this gives
+$\sn=[N(1+\lambda^2+\sigma^2)-1]^{-1}$. To attain relative mean squared
+error at most $\epsilon^2$ the sample mean requires exactly
+$\max\{1,\lceil v/(\epsilon^2g_i^2)\rceil\}$ episodes when $g_i\ne0$.
+\end{theorem}
+\begin{proof}
+Only the singleton $i$ survives multiplication by $X_i$ and expectation.
+The second moment is the sum of squared coefficients and noise variance by
+orthogonality. Subtract $g_i^2$ and solve $v/B\le\epsilon^2g_i^2$.
+\end{proof}
+
+This is an estimator statement. Independent exploration alone gives no
+universal collapse law. For $F=X_i$ the score is deterministic. Adding
+a common centered disturbance of variance one to every node adds $N^2$
+to $v$ if independent of actions and other noise. A pure edge payoff has
+zero initial gradient at each endpoint.
+
+\paragraph{Horizon accounting.}
+For $H$ independent copies of a centered stage game, consider the
+time-average objective and a shared parameter. Write $M=\E F^2$ and
+$g=\E XF$. The stagewise estimator $H^{-1}\sum_t X_tF_t$ has variance
+$(M-g^2)/H$. The trajectory estimator
+$H^{-1}(\sum_tX_t)(\sum_tF_t)$ has variance $M+(1-2/H)g^2$.
+Indeed, both have mean $g$. In the latter squared numerator, singleton
+times vanish. The terms pairing the two scores and the two payoffs,
+including the single-time terms, sum to $H^2 M$. The two other pairings
+at distinct times give $2H(H-1)g^2$. Division by $H^2$ and subtraction of
+$g^2$ proves the formula. This distinction disappears if only one decision
+is active. Correlated stages require the full covariance accounting of
+Lemma~\ref{lem:score}.
+\newpage
+
+\section{A sharp information bound under aggregate feedback}
+Fix a root $i$ and take $R$ to be its eccentricity. The agent chooses
+$X\in\{-1,1\}$, other agents explore independently, and the terminal
+measurements are
+\begin{equation}\label{eq:focal}
+ Y_j=h_j X+\sigma Z_j,\qquad Z_j\stackrel{\rm iid}{\sim}\mathcal N(0,1),
+ \qquad g=\sum_j h_j,\qquad \sigma>0.
+\end{equation}
+Noise is independent of actions. This is a local Markov game for
+$H\ge R+1$. At step zero the root emits its bit, each transition copies
+it one hop along a rooted shortest-path tree, and nodes store the first
+arrival. Terminal rewards use stored bits, fixed local coefficients and
+fresh noise. Other agents' actions are irrelevant in this hard subfamily.
+With fewer rounds, set unreachable coefficients to zero and restrict
+the resolved measurements to the reachable ball. A team sum can still
+include noise from all $N$ nodes.
+
+\begin{theorem}[Exact first-direction complexity]\label{th:sign}
+Suppose $g\in\{-A,A\}$, $A>0$. Only the actions and one team sum per
+episode are observed. Escape means choosing a strictly improving sign
+for the root's first nonzero parameter change. For any fixed budget $B$,
+the minimax failure probability is $\Phi(-A\sqrt{B}/(\sigma\sqrt N))$.
+For $0<\delta<1/2$ the minimum budget is
+\[
+ B_{\rm sign}=\left\lceil\frac{N\sigma^2}{A^2}
+                    [\Phi^{-1}(1-\delta)]^2\right\rceil .
+\]
+Here $\Phi$ denotes the standard normal cumulative distribution function.
+\end{theorem}
+\begin{proof}
+The expected return is $g\tanh\theta_i$, so a correct sign gives strict
+improvement. Conditional on actions, $W=XF$ is normal with mean $g$ and
+variance $N\sigma^2$, irrespective of the chosen sign. Thus even adaptive
+choices based on past observed data give independent $W$'s with this law.
+The conditional action probabilities cancel in the joint likelihood ratio.
+For equal prior odds, its log is $2A\sum_b W_b/(N\sigma^2)$ by subtracting
+the two Gaussian exponents. Choosing the larger likelihood minimizes
+average error pointwise. The resulting sign test has equal errors under the
+two hypotheses, each given by the stated normal tail. No rule can have
+smaller maximum error than this minimum average. Inverting gives the
+integer threshold. A rule using fewer than $B$ observations can ignore
+the remainder, so the same lower bound covers such rules.
+\end{proof}
+
+At $A=\sigma=1$ and $\delta=.05$, the budgets for $N=4,8,16,32,64$
+are $11,22,44,87,174$. The sign of the initial REINFORCE average attains
+the bound. Resolved rewards, simulator interventions and a known critic
+provide different information. The theorem does not bound their costs.
+\newpage
+
+\section{Which baseline removes which noise?}
+Take one binary decision at uniform initialization. Let $U$ contain other
+actions and any exogenous randomness held fixed during a replay,
+independent of $X$. For either a full or local return, write its two
+potential values as $F_r(\pm1,U)=C\pm D$. Thus $C$ is their midpoint and
+$D$ their half-difference. Let $g_r=\E D$.
+
+\begin{prop}[Counterfactual decomposition]\label{prop:base}
+For any square-integrable baseline $b(U)$, $X(F_r-b)$ has mean $g_r$
+and variance $\V D+\E(C-b)^2$. Its batch risk is
+$(g_r-g)^2+[\V D+\E(C-b)^2]/B$. In particular the single-episode
+variances with matched randomness are
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Feedback & Baseline & Variance\\
+\midrule
+Raw return & $0$ & $\V D+\E C^2$\\
+Clamp at $-1$ & $C-D$ & $\V D+\E D^2$\\
+Marginalize the action & $C$ & $\V D$\\
+Approximate midpoint & $C+e(U)$ & $\V D+\E e^2$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{prop}
+\begin{proof}
+The estimator equals $D+X(C-b)$. Conditional on $U$ the second term
+has zero mean and second moment $(C-b)^2$. It is uncorrelated with
+$D$. Averaging independent replicates gives the risk. Each row follows
+by substitution. In particular $C$ attains the minimum among such
+baselines, uniquely up to null sets.
+\end{proof}
+
+\paragraph{Access matters.}
+A paired simulator can hold the disturbance fixed. Alternatively an
+exact action-value function $Q$ integrates the disturbance out before
+both terms are evaluated. In that case apply the proposition to $Q$
+with other actions fixed. Subtracting the exact \emph{expected} midpoint
+from a \emph{sampled} return with independent additive noise leaves its
+entire variance. In~\eqref{eq:focal}, these three options give respectively
+$0$, $0$ and $N\sigma^2$ for the full marginal estimator's variance.
+The clamp with paired noise has variance $g^2$ there.
+
+A fitted baseline used with an observed return remains unbiased if it
+excludes the current action, for instance by fitting on independent data.
+Replacing both potential values by a fitted critic changes the slope.
+If $\widehat D=D+e_D$, its marginal estimator at zero is $\widehat D$,
+so its additional mean error is $\E e_D$. These statements condition on
+the fitted function if shared across the batch. Away from zero the score
+is $X-\tanh\theta_i$ and its square depends on the action. The midpoint
+optimality proof then no longer applies.
+\newpage
+
+\section{An exact radius including the last shell}
+In~\eqref{eq:focal} suppose every node measurement is available. Write
+$n_d=|\{j:d(i,j)=d\}|$, $m_r=\sum_{d=0}^r n_d$. Consider the tail class
+\begin{equation}\label{eq:class}
+ \mathcal H=\left\{h:\sum_{d(i,j)\ge k}|h_j|\le A\rho^k,
+                    \quad 0\le k\le R\right\}.
+\end{equation}
+Define $T_r=A\rho^{r+1}$ for $r<R$, $T_R=0$. The unweighted ball
+estimator averages $XF_r$. Its exact worst-case squared risk is
+\begin{equation}\label{eq:risk}
+ L_r=T_r^2+\sigma^2m_r/B.
+\end{equation}
+Indeed the sign flips the independent normal vector without changing
+its law. The omitted signed sum has magnitude at most $T_r$. Assigning
+mass $A(1-\rho)\rho^d$ to each shell $d<R$ and $A\rho^R$ to shell $R$,
+split equally within each shell, realizes all bounds simultaneously by
+telescoping. Its negative also does so. Thus this frontier is also the
+pointwise risk for a single explicit game.
+
+\begin{theorem}[Finite branching rule]\label{th:radius}
+Take $N\ge 2$, $\Delta\ge2$. Grow a tree breadth first, with $\Delta$
+children at the root and $\Delta-1$ thereafter, stopping at $N$ vertices.
+Use the root as the focal agent. Let $R$ be the first integer $r$ with
+$1+\Delta\sum_{u=0}^{r-1}(\Delta-1)^u\ge N$. Put
+\[
+ q=\rho^2,\qquad C=\frac{BA^2(1-q)q}{\Delta\sigma^2},\qquad
+ k=\min\left\{R-1,\max\left\{0,
+ \left\lceil\frac{\log C}{\log((\Delta-1)/q)}\right\rceil\right\}\right\}.
+\]
+The smallest minimizing radius is $r^*=R$ if $L_R<L_k$ and $k$ otherwise.
+For $A=\sigma=1$ this depends only on $(N,\rho,\Delta,B)$.
+\end{theorem}
+\begin{proof}
+For $1\le d<R$ the shell size is $\Delta(\Delta-1)^{d-1}$. The change
+$L_d-L_{d-1}$ equals $\sigma^2 n_d/B-A^2(1-q)q^d$. Strict improvement is
+equivalent to $((\Delta-1)/q)^{d-1}<C$. The base exceeds one, so the
+number of consecutive strictly improving steps is exactly $k$, including
+the integer-log tie case. The last shell can be partial and removes the
+whole remaining bias. Direct comparison with $R$ completes the proof.
+\end{proof}
+
+For $N=4$, $\Delta=2$, $\rho=1/2$, $B=16$, $A=1$, the squared biases
+are $(1/4,1/16,0)$ and volumes $(1,3,4)$. The optimum is $2$ at
+$\sigma=.1$ and $0$ at $\sigma=2$. Even fixing the graph and influence
+profile cannot eliminate the need for a noise scale.
+\newpage
+
+\section{How much can an arbitrary estimator gain?}
+An exact worst case for a restricted estimator family can miss a much
+better statistical procedure. Here the improvement available from all
+nonlinear estimators is bounded by a universal factor. Include the null
+estimate $0$ as $r=-1$, with $m_{-1}=0$ and $T_{-1}=A$. This is an
+option to abstain when squared error is the objective.
+
+\begin{theorem}[Spatial minimax sandwich]\label{th:minimax}
+On any connected graph in~\eqref{eq:focal}, let $\mathcal R$ be the
+infimum over all estimators of $g$ using actions and all node rewards in
+$B$ episodes of their worst-case mean squared error on~\eqref{eq:class}.
+Define $v_k=\sigma^2m_k/B$, $u_k=A^2\rho^{2k}$ and
+$L=\max_{0\le k\le R}\min(v_k,u_k)$. Then
+\[
+ \Phi(-1)L\ \le\ \mathcal R\ \le\ \min_{-1\le r\le R}L_r\ \le\ 2L.
+\]
+\end{theorem}
+\begin{proof}
+For a given $k$ set $a=\sqrt{\min(v_k,u_k)}$. Spread total mass $+a$
+or $-a$ uniformly over the $m_k$ nodes of the ball, zero outside.
+For each $j\le k$ its absolute tail from shell $j$ is at most
+$a\le A\rho^k\le A\rho^j$, and later tails vanish.
+
+Multiply each reward vector by the observed root sign. Under the two
+alternatives the coordinates are independent Gaussians of variance
+$\sigma^2$, with respective means $\pm a/m_k$ inside the ball. Subtracting
+the log densities leaves $2a/(m_k\sigma^2)$ times the sum of all inside
+observations across all episodes. Outside coordinates cancel. The
+equal-prior optimal sign error is therefore
+$\Phi(-a\sqrt{B}/(\sigma\sqrt{m_k}))\ge\Phi(-1)$, by the same
+pointwise argument as in Theorem~\ref{th:sign}. Turn any estimate into
+a sign, breaking ties toward positive. A sign error costs at least $a^2$
+in squared error. The maximum risk dominates the average, hence is at
+least $a^2\Phi(-1)$. Maximize over $k$.
+
+The ball and null risks give the middle inequality. If there is no
+$k$ with $v_k\le u_k$, the null risk $u_0$ equals $L$. Otherwise take
+the largest such $k$. Then $v_k\le L$. If $k=R$ there is no tail. If
+$k<R$, then $u_{k+1}<v_{k+1}$, so $T_k^2=u_{k+1}\le L$. Adding the two
+parts proves the upper bound.
+\end{proof}
+
+The factor $2/\Phi(-1)\approx12.61$ is explicit and need not be optimal.
+The hard alternatives change with $B$. The class permits unknown signs
+and magnitudes. If all coefficients were known, $g$ could be computed
+without data. The null option has no interpretation as successful escape.
+\newpage
+
+\section{An interacting swarm with simultaneous updates}
+Now every action matters. On an even cycle $N\ge4$, $R=N/2$, let fixed
+task signs be $s_j\in\{-1,1\}$ and write $x_j=s_jX_j$. Define
+$w_d=(1-\rho)\rho^d$ for $d<R$ and $w_R=\rho^R$. Set
+\begin{equation}\label{eq:ring}
+ K_{jk}=w_{d(j,k)}/n_{d(j,k)},\qquad
+ Y_j=\sum_k K_{jk}x_k+\lambda x_jx_{j+1}+\sigma Z_j ,
+\end{equation}
+with cyclic indices and independent standard normal noise. Here $n_0=n_R=1$
+and every intermediate shell has size two. In $R$ transitions agents relay
+labeled bits one edge per step in both directions and keep each source
+once. Thus $H=R+1$ suffices. The terminal function uses the stored local
+state. The matrix is symmetric with row and column sums one. At zero,
+$\E X_iY_j=s_iK_{ji}$, so the aggregate decay bound holds with equality
+and $A=1$. The edge term affects the variance even though its initial
+gradient vanishes.
+
+\begin{theorem}[Ring frontier]\label{th:ring}
+Set $c_k(r)=\sum_{j\in\ball_r(i)}K_{jk}$, $t_r=\rho^{r+1}$ for $r<R$
+and $t_R=0$. The local score has bias $-s_it_r$ for $g_i=s_i$ and variance
+\[
+ V_r=\sum_{k\ne i}c_k(r)^2+m_r(\lambda^2+\sigma^2).
+\]
+The exact smallest optimal hard radius is the first $r$ satisfying
+\begin{equation}\label{eq:pair}
+ B(t_r^2-t_d^2)\le V_d-V_r\qquad (0\le d\le R).
+\end{equation}
+With full exact action values, marginalization and clamping at $X_i=-1$
+have variances $2\lambda^2$ and $1+4\lambda^2$, respectively.
+\end{theorem}
+\begin{proof}
+The ball sum has singleton coefficients $s_kc_k(r)$ and $m_r$ distinct
+edge monomials. The focal singleton is $s_i(1-t_r)$ by the shell weights.
+Apply Theorem~\ref{th:global} and compare $t_r^2+V_r/B$ against each
+competing risk. For the full return,
+$D=s_i[1+\lambda(x_{i-1}+x_{i+1})]$ has variance $2\lambda^2$ and
+second moment $1+2\lambda^2$. Proposition~\ref{prop:base} gives both
+baseline claims.
+\end{proof}
+
+The cross terms within $c_k(r)^2$ account for multiple nodes receiving
+the same bit. Treating measurements as independent would miss them.
+Since $V_r$ is nondecreasing and $t_r^2$ strictly decreases, the optimum
+cannot move inward as $B$ grows. Indeed for $r>d$, the difference
+$B(t_r^2-t_d^2)+V_r-V_d$ strictly decreases with $B$. Once the larger
+ball wins it continues to win.
+\newpage
+
+\section{Testing the first-update predictions}
+We used $\rho=.65$, $\lambda=.35$, $\sigma=.50$. For each size we drew
+$2^{20}$ independent joint actions and Gaussian disturbance vectors at
+zero logits. In the coordinates $x$ all signs are fair, so we measured
+the aligned gradient at vertex zero, whose target is one. We partitioned
+each stream into disjoint consecutive batches at each $B$. Radii and
+batch sizes share data. Reported standard errors use variation in squared
+error across batches at a fixed setting. SNR estimates use single-episode
+sample means squared divided by empirical variance with divisor $2^{20}$.
+
+\begin{center}
+\includegraphics[width=\linewidth]{../figures/frontier.pdf}
+\parbox{.97\linewidth}{\small\textbf{Figure 1.} Lines give population
+values. Open symbols show simulation. Diamonds mark exact minima.
+The right panel displays the first ten radii. Selection used all 33.
+Both vertical axes are logarithmic.}
+\end{center}
+
+\begin{center}
+\small
+\begin{tabular}{r rr ccccc}
+\toprule
+&\multicolumn{2}{c}{Global $\sn$}&\multicolumn{5}{c}{Minimizing radius by batch size}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-8}
+$N$ & Exact & Observed & 4 & 16 & 32 & 64 & 256\\
+\midrule
+4 & .22272 & .22432 & 0 & 2 & 2 & 2 & 2\\
+8 & .10020 & .10001 & 0 & 1 & 2 & 2 & 4\\
+16 & .04771 & .04812 & 0 & 1 & 2 & 3 & 4\\
+32 & .02330 & .02326 & 0 & 1 & 2 & 3 & 4\\
+64 & .01152 & .01147 & 0 & 1 & 2 & 3 & 4\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent\textbf{Table 1.} Empirical and analytic minimizers agreed in
+all 25 cells. At $N=64$, $B=16$ the measured risk at $r=1$ was
+$.29623\pm.00129$ (one standard error), versus $.29652$ predicted.
+At $B=256$, $r=4$ it was $.04811\pm.00102$, versus $.04749$.
+Across the grid the largest absolute discrepancy at any radius was
+$2.48$ standard errors after rounding upward. These are diagnostics,
+not independent hypothesis tests.
+
+At 64 agents the full variance was predicted to be $86.84$, compared
+with $.245$ for marginalization and $1.49$ for clamping. Their respective
+measured squared SNRs were $.01147$, $4.08415$ and $.67205$.
+The focal tree formula would choose $r=4$ at $N=8$, $B=64$ with unit
+scales. Substituting it for the interacting model would miss the observed
+optimum of two.
+\newpage
+
+\section{From zero to a trained tabular policy}
+For each size we fixed one random sign vector and ran 128 independent
+replicates of 40 simultaneous updates with $B=16$. Methods within a
+replicate shared action uniforms and disturbances. Agents started with
+$\theta_i=0$ and used no pretrained weights. Let $\mu_i=\tanh\theta_i$.
+With $A_{bi}$ denoting a credit signal, every actor used
+\[
+ \theta_i\gets\operatorname{clip}_{[-3,3]}\left(\theta_i+
+ \frac{.12}{B}\sum_{b=1}^B(X_{bi}-\mu_i)A_{bi}\right).
+\]
+No method used a gradient rescaling to compensate for truncation.
+
+\paragraph{Observed rewards.}
+Global, self and selected-ball updates use a team sum, a single node,
+and the sum in the optimal ball from~\eqref{eq:pair}, respectively.
+The latter uses known model scales and retains its initial radius for the
+whole run. The first update uses raw sums. Thereafter we subtract the
+mean of the other $B-1$ sums in that batch. This equals multiplying the
+batch-centered sum by $B/(B-1)$. Given the current policy the other
+episodes are independent of the focal score, so the subtraction has
+zero expected score product.
+
+\paragraph{Full-information references.}
+For $D_i=s_i[1+\lambda(x_{i-1}+x_{i+1})]$, the exact marginal advantage
+is $(X_i-\mu_i)D_i$ and the clamp advantage is $(X_i+1)D_i$.
+Both follow by subtracting the corresponding reference from
+$C+X_iD_i$. These methods have an analytic simulator model. They show
+the value of counterfactual access without charging for learning it.
+
+\paragraph{Fitted counterfactual.}
+A centralized critic starts with $u=v=0$ and predicts
+$Q=\sum_i(u_iX_i+v_iX_iX_{i+1})$ from raw actions. The actor uses
+$(X_i-\mu_i)(u_i+v_iX_{i+1}+v_{i-1}X_{i-1})$ with the old weights.
+For feature vector $f=(X_i,X_iX_{i+1})_{i=1}^N$ grouped by feature type
+and residual $e_b=F_b-Q_b$, the critic adds
+\[
+ \frac{.6}{1+2N/B}\,\frac1B\sum_b(e_b-\bar e)f_b
+\]
+to its weights after computing the actor update. This uses the edge
+structure and team returns but has no sign labels. The initial actor
+update is exactly zero. The critic is correctly specified for the
+conditional mean, a favorable assumption.
+
+\paragraph{Evaluation.}
+Setting $p_i=s_i\mu_i$, independence gives exact expected team return
+$\sum_i(p_i+\lambda p_ip_{i+1})$. Divide by $N(1+\lambda)$, the
+unconstrained optimum since each term is bounded by $1+\lambda$
+and all $p_i=1$ attain it in the deterministic policy limit.
+\newpage
+
+\section{What the training runs show}
+\begin{center}
+\includegraphics[width=\linewidth]{../figures/training.pdf}
+\parbox{.97\linewidth}{\small\textbf{Figure 2.} Mean expected return
+over 128 paired runs. Bands show two standard errors and are often
+narrower than the lines. The two analytic references nearly coincide.
+The horizontal axis counts updates, each using 16 new episodes.}
+\end{center}
+
+\begin{center}
+\small
+\begin{tabular}{rrrrrrr}
+\toprule
+$N$ & Global & Self & Selected ball & Fitted $Q$ & Clamp & Exact $Q$\\
+\midrule
+4  & .9542 & .8578 & .9542 & .9505 & .9540 & .9539\\
+8  & .9539 & .8584 & .9320 & .9494 & .9544 & .9543\\
+16 & .9542 & .8578 & .9319 & .9472 & .9544 & .9542\\
+32 & .9537 & .8581 & .9318 & .9416 & .9543 & .9541\\
+64 & .9490 & .8586 & .9321 & .9263 & .9544 & .9543\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent\textbf{Table 2.} Mean fractions of optimum after 640 episodes.
+All final standard errors are below $.0009$, conditional on the task
+instance. For four agents the selected ball is the entire ring.
+
+\paragraph{Error and progress answer different questions.}
+At 64 agents the global estimate has over 18 times the initial MSE of
+the selected ball. Yet by step ten global updates reach $.6174$ against
+$.6007$ for local updates, and the gap persists at step 40. For a small
+step at zero, the directional derivative of expected team return along
+the mean raw update is $\sum_i g_i g_{i,r}=N(1-t_r)$. Thus the global
+mean update gives a larger first-order change. The calculation concerns
+the derivative at zero step size. Finite steps encounter curvature and
+sampling noise, and later updates use a different baseline.
+
+\paragraph{The price of fitting.}
+At step ten the fitted critic reaches $.6160$ on eight agents and
+$.2342$ on 64, while exact marginalization reaches $.7585$ and $.7582$.
+This gap includes both the variance of fitting from team rewards and
+the chosen size-dependent critic step. The experiment does not identify
+their separate effects. Its synthetic task has a strong singleton signal
+and no need for coordinated exploration to discover a rewarding action.
+\newpage
+
+\section{A prescription for a new swarm}
+\paragraph{1. Choose a success criterion.}
+For an aggregate Gaussian sign decision, use Theorem~\ref{th:sign} with
+a lower bound on $|g|$. For simultaneous decisions with individual
+failure bounds use $\delta/N$ per coordinate. The probability of any
+failure is at most the sum of these bounds, without independence.
+This gives a sufficient guarantee only when each marginal model applies.
+For an arbitrary gradient with an MSE guarantee $\eta^2$ and
+$|g|\ge a>0$, a wrong sign entails squared error at least $a^2$, hence
+has probability at most $\eta^2/a^2$ by averaging.
+
+\paragraph{2. Match the feedback to the estimator.}
+Use action marginalization when a reliable full critic or matched replay
+is available. With a noisy observed return, an estimated midpoint
+can remove action-independent variation only to the extent quantified
+by Proposition~\ref{prop:base}. With node rewards alone, compute the
+branching rule when applicable, or compare the actual ball risks.
+A degree cap gives only $n_d\le\Delta(\Delta-1)^{d-1}$ for $d\ge1$,
+by counting nonbacktracking paths. Cycles can merge paths. Replacing
+actual volumes by this upper bound gives a conservative noise term in
+the focal model.
+
+\paragraph{3. Size the batch.}
+For certified squared bias $b_r^2$ and single-episode variance $v_r$,
+the smallest positive budget certified for target $\eta^2$ is the
+minimum across feasible radii of
+\[
+ B_r=\max\{1,\lceil v_r/(\eta^2-b_r^2)\rceil\},\qquad b_r^2<\eta^2.
+\]
+At equality only $v_r=0$ is feasible, with $B_r=1$. This follows by
+solving $b_r^2+v_r/B\le\eta^2$. It is exact for actual risks. On the
+64-agent ring a target of $.1$ requires 92 episodes at radius three,
+versus 869 globally. Exact marginalization needs three. These counts
+exclude evaluation and critic fitting costs.
+
+\paragraph{4. Calibrate and revisit.}
+When the constants are unknown, collect an independent pilot of $P\ge2$
+full rollouts. For each radius let $D_b=S_{ib}(F_b-F_{rb})$. Estimate
+the squared bias by $\sum_{b\ne c}D_bD_c/[P(P-1)]$ and the variance
+by the sample variance of $S_{ib}F_{rb}$ with divisor $P-1$. Independence
+gives the first expectation. For the second, subtracting $P$ times the
+squared sample mean from the sum of squares leaves expectation
+$(P-1)v_r$. The first estimate can be negative. Selection makes the
+minimum optimistic in expectation since it is bounded by every
+candidate estimate. Validate on fresh data and recalibrate as the policy
+moves. Choosing the radius this way provides no finite-sample
+certificate for unknown tails.
+\newpage
+
+\section{Prior work, limitations and reproducibility}
+Wolpert and Tumer~\cite{wt} studied the signal problem in large
+collectives and proposed clamping and averaging constructions.
+Foerster et al.~\cite{coma} marginalize an agent's action using a
+centralized critic. Castellini et al.~\cite{diff} study difference rewards
+with policy gradients. The calculations here specialize those ideas to
+a uniform binary score. Kuba et al.~\cite{kuba} already analyze variance
+growth and optimal multi-agent baselines. Yang and Liu~\cite{yang}
+also address cross-agent variance using model guidance. We make no
+priority claim for linear variance growth or marginal baselines.
+
+Qu, Wierman and Li~\cite{qu} analyze localized actor--critic learning
+using decay in networked systems. Lin et al.~\cite{lin} treat stochastic
+dependencies and the speed of information propagation. Our tail
+assumption directly bounds omitted gradient mass. It is verified for
+the examples, without deriving it from a general mixing condition.
+The results here concern finite-batch initialization risk, an exact
+finite boundary correction and feedback-specific testing costs. They
+give no stationary-point or long-run regret guarantee.
+
+\paragraph{Scope.}
+A short radius can even reverse direction. In~\eqref{eq:focal} put
+$h_i=1-\rho$ and total mass $-\rho$ on shell one, with $\rho>1/2$.
+This satisfies~\eqref{eq:class} at $A=1$ but the local mean is positive
+and $g=1-2\rho<0$. More samples cannot fix that sign at radius zero.
+The experiments cover one topology, one sign draw per size and a single
+active decision. They do not resolve partial observation, shared neural
+parameters, slow temporal mixing, or computation per counterfactual.
+
+\paragraph{Reproduction.}
+The accompanying script regenerates both figures and the numerical
+record offline. It checks small games by enumeration, Gaussian thresholds
+by quadrature and the tree rule over 960 settings. These finite checks
+audit the implementation. The general guarantees rest on the proofs.
+
+\begingroup
+\small
+\begin{thebibliography}{9}
+\setlength{\itemsep}{2pt}
+\bibitem{wt} D. H. Wolpert and K. Tumer. \href{https://doi.org/10.1142/S0219525901000188}{Optimal payoff functions for members of collectives}.
+\emph{Advances in Complex Systems} 4, 265--279, 2001.
+\bibitem{coma} J. Foerster, G. Farquhar, T. Afouras, N. Nardelli and S. Whiteson.
+\href{https://arxiv.org/abs/1705.08926}{Counterfactual multi-agent policy gradients}. AAAI, 2018.
+\bibitem{diff} J. Castellini, S. Devlin, F. A. Oliehoek and R. Savani.
+\href{https://doi.org/10.1007/s00521-022-07960-5}{Difference rewards policy gradients}. \emph{Neural Computing and Applications} 37, 13163--13186, 2025.
+\bibitem{kuba} J. G. Kuba et al. \href{https://arxiv.org/abs/2108.08612}{Settling the variance of multi-agent policy gradients}. NeurIPS, 2021.
+\bibitem{yang} S. Yang and Y. Liu. \href{https://arxiv.org/abs/2602.20078}{Descent-guided policy gradient for scalable cooperative multi-agent learning}. arXiv:2602.20078, 2026.
+\bibitem{qu} G. Qu, A. Wierman and N. Li. \href{https://proceedings.mlr.press/v120/qu20a.html}{Scalable reinforcement learning of localized policies for multi-agent networked systems}. L4DC, PMLR 120, 256--266, 2020.
+\bibitem{lin} Y. Lin, G. Qu, L. Huang and A. Wierman. \href{https://arxiv.org/abs/2006.06555}{Multi-agent reinforcement learning in stochastic networked systems}. arXiv:2006.06555, 2020.
+\end{thebibliography}
+\endgroup
+\end{document}
